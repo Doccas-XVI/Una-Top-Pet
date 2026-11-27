@@ -1,0 +1,7 @@
+{
+  "name": "unatoppet-ui-tests",
+  "private": true,
+  "description": "Teste de interface do app do tutor em navegador simulado (jsdom)",
+  "scripts": { "test": "node smoke_tutor.js" },
+  "devDependencies": { "jsdom": "^31.0.1" }
+}

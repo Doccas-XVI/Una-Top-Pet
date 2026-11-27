@@ -1,0 +1,58 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import badge_urgencia %}
+{% block titulo %}Triagens (IA){% endblock %}
+{% block conteudo %}
+<h1 class="text-2xl font-bold mb-1">Triagens (IA)</h1>
+<p class="text-sm text-slate-500 mb-4">Orientações preliminares geradas no aplicativo do tutor. A clínica revisa cada uma. Pendentes e mais graves aparecem primeiro.</p>
+
+<form method="get" class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 grid grid-cols-2 md:grid-cols-5 gap-3 items-end text-sm">
+  <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Urgência</span>
+    <select name="urgencia" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+      <option value="">Todas</option>
+      {% for cod, rot in urgencia_rotulos.items() %}<option value="{{ cod }}" {{ 'selected' if f.urgencia == cod }}>{{ rot }}</option>{% endfor %}
+    </select></label>
+  <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Situação</span>
+    <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+      <option value="">Todas</option>
+      {% for s in ['Pendente', 'Revisada'] %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}
+    </select></label>
+  <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Animal</span>
+    <select name="animal" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+      <option value="">Todos</option>
+      {% for a in animais %}<option value="{{ a.ID_animal }}" {{ 'selected' if f.animal == a.ID_animal|string }}>{{ a.nome }}</option>{% endfor %}
+    </select></label>
+  <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Data</span>
+    <input type="date" name="data" value="{{ f.data }}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></label>
+  <div class="flex gap-2">
+    <button class="px-4 py-2 rounded-xl bg-primary text-white font-semibold">Filtrar</button>
+    <a href="{{ url_for('admin_triagens') }}" class="px-4 py-2 rounded-xl bg-slate-100 font-semibold">Limpar</a>
+  </div>
+</form>
+
+{% if linhas %}
+<div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+<table class="w-full text-sm">
+  <thead class="bg-slate-50 text-xs text-slate-500 uppercase"><tr>
+    <th class="text-left px-4 py-2.5">Data e hora</th><th class="text-left px-4 py-2.5">Animal / Tutor</th>
+    <th class="text-left px-4 py-2.5">Urgência</th><th class="text-left px-4 py-2.5">Sintomas</th>
+    <th class="text-left px-4 py-2.5">Situação</th><th class="text-right px-4 py-2.5"></th>
+  </tr></thead>
+  <tbody class="divide-y divide-slate-100">
+  {% for t in linhas %}
+    <tr class="{{ 'bg-red-50/50' if t.Urgencia_Final == 'emergencia' and t.Status == 'Pendente' }}">
+      <td class="px-4 py-3 whitespace-nowrap">{{ t.Data_Hora|datahora_br }}</td>
+      <td class="px-4 py-3"><strong>{{ t.animal }}</strong><br><span class="text-xs text-slate-500">{{ t.tutor }}</span></td>
+      <td class="px-4 py-3">{{ badge_urgencia(t.Urgencia_Final) }}{% if t.Origem == 'simulado' %}<br><span class="text-[10px] text-slate-400">simulação</span>{% elif t.Origem == 'regra' %}<br><span class="text-[10px] text-slate-400">regra fixa</span>{% endif %}</td>
+      <td class="px-4 py-3 text-slate-600 max-w-xs truncate" title="{{ t.Sintomas }}">{{ t.Sintomas }}</td>
+      <td class="px-4 py-3">{{ t.Status }}</td>
+      <td class="px-4 py-3 text-right"><a href="{{ url_for('admin_triagem_detalhe', rid=t.ID_Triagem) }}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold">Abrir</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="text-xs text-slate-500 mt-2">{{ linhas|length }} triagem(ns).</p>
+{% else %}
+<p class="text-sm text-slate-500 bg-white rounded-2xl border border-slate-200 p-8 text-center">Nenhuma triagem encontrada.</p>
+{% endif %}
+{% endblock %}

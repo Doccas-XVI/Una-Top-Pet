@@ -1,0 +1,44 @@
+/* Identidade visual Una Top Pet: ardósia + verde-limão, patinhas transparentes de fundo */
+:root { --slate: #394951; --slate-dark: #2B393F; --lime: #B6CA45; --lime-text: #5E7A14; }
+/* o sistema é sempre claro: impede o modo escuro automático do navegador/celular */
+:root { color-scheme: light; }
+html { -webkit-font-smoothing: antialiased; }
+
+/* fundo das telas: gradiente suave + patinhas quase transparentes */
+.fundo-patas {
+  background-color: #F3F6F8;
+  background-image: url("/static/img/patas.svg"), linear-gradient(165deg, #FAFBFC 0%, #E8EDF1 100%);
+  background-size: 480px 480px, 100% 100%;
+}
+/* fundo do navegador, atrás da moldura do celular (versão desktop) */
+.fundo-body { background: linear-gradient(160deg, #F3F6F8 0%, #E3E9EE 100%); }
+
+/* telas de entrada: patinhas grandes nos cantos, como no slide da logo */
+.fundo-auth { position: relative; isolation: isolate; background: linear-gradient(165deg, #FFFFFF 0%, #EEF2F5 100%); }
+.fundo-auth::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: url("/static/img/patas-canto.svg") no-repeat center top / cover;
+}
+
+/* nome da marca em texto (cabeçalhos): UNA escuro, Top cinza, Pet verde */
+.marca-wordmark { font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+.marca-wordmark .una { color: var(--slate); }
+.marca-wordmark .top { color: #7C868B; }
+.marca-wordmark .pet { color: var(--lime-text); }
+.marca-wordmark.claro .una, .marca-wordmark.claro .top { color: #fff; }
+.marca-wordmark.claro .pet { color: var(--lime); }
+
+/* frase da logo + traço verde, do jeito da arte original */
+.tagline-marca { text-transform: uppercase; letter-spacing: .3em; font-size: .62rem; line-height: 2; font-weight: 500; color: #3F4F57; text-align: center; }
+.tagline-marca.grande { font-size: .74rem; }
+.traco-marca { display: block; width: 44px; height: 3px; border-radius: 3px; background: var(--lime); margin: .55rem auto 0; }
+.logo-sombra { filter: none; } /* a logo fica limpa, sem sombra, como na arte original */
+
+/* cartão do login do admin */
+.card-marca { background: rgba(255, 255, 255, .94); border: 1px solid rgba(57, 73, 81, .08); box-shadow: 0 18px 40px -16px rgba(57, 73, 81, .35); }
+/* ondas escuras nos cantos de baixo (como no slide) */
+.onda-baixo {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 130px; pointer-events: none; z-index: 0;
+  background: radial-gradient(190px 130px at 0% 100%, #C9D2D8 97%, transparent 100%),
+              radial-gradient(160px 105px at 100% 100%, #DDE3E8 97%, transparent 100%);
+}

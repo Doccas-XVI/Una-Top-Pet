@@ -1,0 +1,43 @@
+{% extends "admin/base.html" %}
+{% block titulo %}Usuários{% endblock %}
+{% block conteudo %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Usuários da área administrativa</h1>
+  <a href="{{ url_for('admin_usuario_form') }}" class="px-4 py-2 rounded-xl bg-accent hover:bg-orange-600 text-white text-sm font-semibold">+ Novo usuário</a>
+</div>
+<div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+<table class="w-full text-sm">
+  <thead class="bg-slate-50 text-xs text-slate-500 uppercase"><tr>
+    <th class="text-left px-4 py-2.5">Nome</th><th class="text-left px-4 py-2.5">Login</th><th class="text-left px-4 py-2.5">Situação</th><th class="text-right px-4 py-2.5">Ações</th>
+  </tr></thead>
+  <tbody class="divide-y divide-slate-100">
+  {% for u in linhas %}
+    <tr class="{{ 'opacity-50' if not u.Ativo }}">
+      <td class="px-4 py-3 font-semibold">{{ u.Nome }}{% if u.ID_Usuario == session.admin_id %} <span class="text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-primary">você</span>{% endif %}</td>
+      <td class="px-4 py-3">{{ u.Login }}</td>
+      <td class="px-4 py-3">{{ 'Ativo' if u.Ativo else 'Excluído' }}</td>
+      <td class="px-4 py-3 text-right">
+        <div class="flex gap-1.5 justify-end">
+        {% if u.Ativo %}
+          <a href="{{ url_for('admin_usuario_form', rid=u.ID_Usuario) }}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold">Editar / redefinir senha</a>
+          {% if u.ID_Usuario != session.admin_id %}
+          <form method="post" action="{{ url_for('admin_usuario_inativar', rid=u.ID_Usuario) }}" onsubmit="return confirm('Excluir este usuário? Ele perde o acesso, mas pode ser reativado.')">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
+            <button class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">Excluir</button>
+          </form>
+          {% endif %}
+        {% else %}
+          <form method="post" action="{{ url_for('admin_usuario_reativar', rid=u.ID_Usuario) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
+            <button class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-primary text-xs font-semibold">Reativar</button>
+          </form>
+        {% endif %}
+        </div>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="text-xs text-slate-500 mt-2">Todos os usuários têm o mesmo acesso. A troca de senha de cada pessoa é feita em “Minha conta”.</p>
+{% endblock %}

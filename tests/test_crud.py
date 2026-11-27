@@ -8,6 +8,7 @@ TMP = tempfile.mkdtemp()
 BANCO_TESTE = os.path.join(TMP, "t.db")
 shutil.copyfile(os.path.join(RAIZ, "Database", "clinica_veterinaria.db"), BANCO_TESTE)
 os.environ["UNATOPPET_DB"] = BANCO_TESTE
+os.environ["UNATOPPET_SEM_ENV"] = "1"  # nunca usar o .env (chave real) nos testes
 sys.path.insert(0, RAIZ)
 from datetime import datetime, timedelta
 import app as A
@@ -20,7 +21,7 @@ def check(nome, cond, extra=""):
 
 con = sqlite3.connect(BANCO_TESTE, isolation_level=None); con.row_factory = sqlite3.Row
 print("== Migração")
-check("user_version=3", con.execute("pragma user_version").fetchone()[0] == 3)
+check("user_version=4", con.execute("pragma user_version").fetchone()[0] == 4)
 check("status só Agendado/Realizado", {r[0] for r in con.execute("select distinct status from Agendamento")} <= {"Agendado","Realizado"})
 check("Profissional_Servico preenchida", con.execute("select count(*) from Profissional_Servico").fetchone()[0] == 3)
 check("backup v2 criado", os.path.exists(BANCO_TESTE.replace(".db", "_backup_v2.db")))

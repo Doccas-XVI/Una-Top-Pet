@@ -1,0 +1,6 @@
+{# Etiqueta colorida da urgência da triagem #}
+{% macro badge_urgencia(u) %}
+<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold
+  {{ 'bg-red-100 text-red-700' if u == 'emergencia' else ('bg-orange-100 text-orange-700' if u == 'prioritaria' else ('bg-teal-50 text-primary' if u == 'rotina' else 'bg-slate-100 text-slate-500')) }}">
+  {{ urgencia_rotulos.get(u, u) }}</span>
+{% endmacro %}

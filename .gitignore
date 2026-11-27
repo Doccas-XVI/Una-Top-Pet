@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
-Database/*_backup_v2.db
+.venv/
+**/.venv/
+node_modules/
+**/node_modules/
+Database/*.db
+.env

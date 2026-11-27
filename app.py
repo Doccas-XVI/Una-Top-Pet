@@ -7,8 +7,12 @@ app.py - Sistema UnaTopPet (Pets Una): área administrativa + API do aplicativo 
 
 Executar:  python app.py   (veja o README.md)
 """
+import base64
+import binascii
 import io
+import json
 import os
+import re
 import secrets
 import sqlite3
 import tempfile
@@ -20,14 +24,21 @@ from flask import (Flask, abort, flash, jsonify, redirect, render_template,
                    request, send_file, send_from_directory, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import config
 import db as banco
 import regras
+import seguranca
+import triagem_ia
+import triagem_regras as TR
 from db import get_db, registrar_log
 from entidades import ENTIDADES, FK_OPCOES
+
+config.carregar_env()  # lê o .env (segredos fora do Git); variáveis já definidas no ambiente têm prioridade
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "troque-esta-chave-em-producao")
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # a foto da triagem chega em base64 (máx. ~5,4 MB)
 app.teardown_appcontext(banco.fechar_db)
 
 banco.migrar()  # aplica a migração v3 uma única vez (faz backup antes)
@@ -85,7 +96,7 @@ def link_whatsapp(telefone, mensagem):
 
 app.jinja_env.globals.update(
     csrf_token=csrf_token, mensagem_pronto=mensagem_pronto, link_whatsapp=link_whatsapp,
-    entidades=ENTIDADES,
+    entidades=ENTIDADES, urgencia_rotulos=TR.ROTULOS,
 )
 
 # Nomes amigáveis para erros de restrição do banco (RNF02)
@@ -122,6 +133,12 @@ def protecoes():
     if request.path.startswith("/admin") and request.endpoint != "admin_login":
         if not session.get("admin_id"):
             return redirect(url_for("admin_login", next=request.path))
+        # usuário inativado enquanto estava logado perde o acesso na hora
+        ativo = get_db().execute("SELECT 1 FROM Usuario_admin WHERE ID_Usuario=? AND Ativo=1",
+                                 (session["admin_id"],)).fetchone()
+        if not ativo:
+            session.clear()
+            return redirect(url_for("admin_login"))
 
 
 def diferencas(antigo, novos):
@@ -196,10 +213,16 @@ def admin_login():
     if request.method == "POST":
         login = request.form.get("login", "").strip()
         senha = request.form.get("senha", "")
-        usuario = get_db().execute(
+        db = get_db()
+        if seguranca.bloqueado(db, "admin", login):
+            flash(seguranca.MENSAGEM_BLOQUEIO, "erro")
+            return render_template("admin/login.html"), 429
+        usuario = db.execute(
             "SELECT * FROM Usuario_admin WHERE Login=? AND Ativo=1", (login,)
         ).fetchone()
-        if usuario and check_password_hash(usuario["Senha_hash"], senha):
+        sucesso = bool(usuario and check_password_hash(usuario["Senha_hash"], senha))
+        seguranca.registrar(db, "admin", login, sucesso)
+        if sucesso:
             session.clear()
             session["admin_id"] = usuario["ID_Usuario"]
             session["admin_login"] = usuario["Login"]
@@ -216,11 +239,132 @@ def admin_logout():
     return redirect(url_for("admin_login"))
 
 
+# ============================================================================
+# Admin: minha conta e usuários da área administrativa (C-02)
+# ============================================================================
+SENHA_MINIMA = 8
+
+
+def erros_de_senha(nova, confirmacao, login=""):
+    erros = []
+    if len(nova) < SENHA_MINIMA:
+        erros.append(f"A senha deve ter pelo menos {SENHA_MINIMA} caracteres.")
+    if nova != confirmacao:
+        erros.append("A confirmação da senha não confere.")
+    if nova == banco.ADMIN_PADRAO[2]:
+        erros.append("Escolha uma senha diferente da senha padrão do sistema.")
+    if login and nova.lower() == login.lower():
+        erros.append("A senha não pode ser igual ao login.")
+    return erros
+
+
+@app.route("/admin/conta", methods=["GET", "POST"])
+def admin_conta():
+    db = get_db()
+    usuario = db.execute("SELECT * FROM Usuario_admin WHERE ID_Usuario=?", (session["admin_id"],)).fetchone()
+    erros = []
+    if request.method == "POST":
+        f = request.form
+        if not check_password_hash(usuario["Senha_hash"], f.get("senha_atual", "")):
+            erros.append("A senha atual está incorreta.")
+        erros += erros_de_senha(f.get("nova_senha", ""), f.get("confirmacao", ""), usuario["Login"])
+        if not erros:
+            db.execute("UPDATE Usuario_admin SET Senha_hash=? WHERE ID_Usuario=?",
+                       (generate_password_hash(f["nova_senha"]), usuario["ID_Usuario"]))
+            registrar_log(db, "Usuario_admin", usuario["ID_Usuario"], "alterar", "senha alterada pelo próprio usuário")
+            db.commit()
+            flash("Senha alterada com sucesso.", "ok")
+            return redirect(url_for("admin_conta"))
+    return render_template("admin/conta.html", usuario=usuario, erros=erros)
+
+
+@app.route("/admin/usuarios")
+def admin_usuarios():
+    linhas = get_db().execute(
+        "SELECT ID_Usuario, Nome, Login, Ativo FROM Usuario_admin ORDER BY Ativo DESC, Nome").fetchall()
+    return render_template("admin/usuarios.html", linhas=linhas)
+
+
+@app.route("/admin/usuarios/novo", methods=["GET", "POST"])
+@app.route("/admin/usuarios/<int:rid>/editar", methods=["GET", "POST"])
+def admin_usuario_form(rid=None):
+    db = get_db()
+    atual = None
+    if rid:
+        atual = db.execute("SELECT * FROM Usuario_admin WHERE ID_Usuario=?", (rid,)).fetchone()
+        if atual is None:
+            abort(404)
+    erros = []
+    valores = dict(atual) if atual else {}
+    if request.method == "POST":
+        f = request.form
+        valores = dict(f)
+        nome = f.get("Nome", "").strip()
+        login = (atual["Login"] if atual else f.get("Login", "").strip().lower())
+        senha, confirmacao = f.get("senha", ""), f.get("confirmacao", "")
+        if not nome:
+            erros.append("O nome é obrigatório.")
+        if not atual and not re.fullmatch(r"[a-z0-9._-]{3,30}", login):
+            erros.append("O login deve ter de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.")
+        if not atual or senha or confirmacao:  # na criação a senha é obrigatória; na edição é opcional
+            erros += erros_de_senha(senha, confirmacao, login)
+        if not erros:
+            try:
+                if atual:
+                    db.execute("UPDATE Usuario_admin SET Nome=? WHERE ID_Usuario=?", (nome, rid))
+                    detalhe = f"nome: {atual['Nome']!r} → {nome!r}"
+                    if senha:
+                        db.execute("UPDATE Usuario_admin SET Senha_hash=? WHERE ID_Usuario=?",
+                                   (generate_password_hash(senha), rid))
+                        detalhe += "; senha redefinida"
+                    registrar_log(db, "Usuario_admin", rid, "alterar", detalhe)
+                else:
+                    cur = db.execute("INSERT INTO Usuario_admin (Nome, Login, Senha_hash) VALUES (?,?,?)",
+                                     (nome, login, generate_password_hash(senha)))
+                    registrar_log(db, "Usuario_admin", cur.lastrowid, "incluir", f"login={login!r}")
+                db.commit()
+                flash("Usuário salvo com sucesso.", "ok")
+                return redirect(url_for("admin_usuarios"))
+            except sqlite3.IntegrityError:
+                db.rollback()
+                erros.append("Já existe um usuário com este login.")
+    return render_template("admin/usuario_form.html", rid=rid, valores=valores, erros=erros, edicao=bool(atual))
+
+
+@app.post("/admin/usuarios/<int:rid>/inativar")
+def admin_usuario_inativar(rid):
+    db = get_db()
+    if db.execute("SELECT 1 FROM Usuario_admin WHERE ID_Usuario=?", (rid,)).fetchone() is None:
+        abort(404)
+    if rid == session["admin_id"]:
+        flash("Você não pode excluir o seu próprio usuário.", "erro")
+    elif db.execute("SELECT COUNT(*) FROM Usuario_admin WHERE Ativo=1 AND ID_Usuario<>?", (rid,)).fetchone()[0] == 0:
+        flash("Não é possível excluir o último administrador ativo.", "erro")
+    else:
+        db.execute("UPDATE Usuario_admin SET Ativo=0 WHERE ID_Usuario=?", (rid,))
+        registrar_log(db, "Usuario_admin", rid, "inativar", "exclusão lógica")
+        db.commit()
+        flash("Usuário excluído. Ele pode ser reativado depois.", "ok")
+    return redirect(url_for("admin_usuarios"))
+
+
+@app.post("/admin/usuarios/<int:rid>/reativar")
+def admin_usuario_reativar(rid):
+    db = get_db()
+    if db.execute("SELECT 1 FROM Usuario_admin WHERE ID_Usuario=?", (rid,)).fetchone() is None:
+        abort(404)
+    db.execute("UPDATE Usuario_admin SET Ativo=1 WHERE ID_Usuario=?", (rid,))
+    registrar_log(db, "Usuario_admin", rid, "reativar", "")
+    db.commit()
+    flash("Usuário reativado.", "ok")
+    return redirect(url_for("admin_usuarios"))
+
+
 @app.route("/admin")
 def admin_painel():
     db = get_db()
     um = lambda sql, *p: db.execute(sql, p).fetchone()[0]
-    hoje = date.today().isoformat()
+    hoje = regras.agora().date().isoformat()
     stats = {
         "clientes": um("SELECT COUNT(*) FROM Cliente WHERE Ativo=1"),
         "animais": um("SELECT COUNT(*) FROM Animal WHERE Ativo=1"),
@@ -228,8 +372,10 @@ def admin_painel():
         "servicos": um("SELECT COUNT(*) FROM Servico WHERE Ativo=1"),
         "abertos": um("SELECT COUNT(*) FROM Agendamento WHERE status='Agendado'"),
         "hoje": um("SELECT COUNT(*) FROM Agendamento WHERE date(Data_Hora)=? AND status<>'Cancelado'", hoje),
+        "triagens_pendentes": um("SELECT COUNT(*) FROM Triagem_IA WHERE Status='Pendente'"),
+        "triagens_emergencia": um("SELECT COUNT(*) FROM Triagem_IA WHERE Status='Pendente' AND Urgencia_Final='emergencia'"),
     }
-    agora = datetime.now().strftime(regras.FORMATO_DATAHORA)
+    agora = regras.agora_banco()
     proximos = db.execute(
         SQL_AGENDAMENTO + " WHERE ag.status='Agendado' AND ag.Data_Hora >= ? ORDER BY ag.Data_Hora LIMIT 6",
         (agora,),
@@ -238,7 +384,10 @@ def admin_painel():
         SQL_AGENDAMENTO + " WHERE ag.status='Agendado' AND ag.Data_Hora < ? ORDER BY ag.Data_Hora",
         (agora,),
     ).fetchall()
-    return render_template("admin/painel.html", stats=stats, proximos=proximos, atrasados=atrasados, hoje=hoje)
+    eu = db.execute("SELECT Senha_hash FROM Usuario_admin WHERE ID_Usuario=?", (session["admin_id"],)).fetchone()
+    senha_padrao = check_password_hash(eu["Senha_hash"], banco.ADMIN_PADRAO[2])
+    return render_template("admin/painel.html", stats=stats, proximos=proximos, atrasados=atrasados,
+                           hoje=hoje, senha_padrao=senha_padrao)
 
 
 @app.route("/admin/backup")
@@ -255,7 +404,7 @@ def admin_backup():
     os.remove(tmp.name)
     registrar_log(db, "Banco", None, "backup", "download da cópia de segurança")
     db.commit()
-    nome = f"clinica_veterinaria_backup_{datetime.now():%Y%m%d_%H%M%S}.db"
+    nome = f"clinica_veterinaria_backup_{regras.agora():%Y%m%d_%H%M%S}.db"
     return send_file(io.BytesIO(dados), as_attachment=True, download_name=nome)
 
 
@@ -527,8 +676,8 @@ def admin_agendamento_notificar(rid):
     ag = agendamento_em_aberto_ou_redirect(db, rid)
     if ag:
         db.execute(
-            "INSERT INTO Notificacao (ID_Agendamento, ID_Cliente, Canal, Mensagem) VALUES (?,?, 'app', ?)",
-            (rid, ag["ID_Cliente"], mensagem_pronto(ag["animal"], ag["cliente"])))
+            "INSERT INTO Notificacao (ID_Agendamento, ID_Cliente, Canal, Mensagem, Data_Envio) VALUES (?,?, 'app', ?, ?)",
+            (rid, ag["ID_Cliente"], mensagem_pronto(ag["animal"], ag["cliente"]), regras.agora_banco()))
         registrar_log(db, "Notificacao", rid, "notificar", f"{ag['animal']} pronto para buscar")
         db.commit()
         flash(f"Tutor avisado no aplicativo: {ag['animal']} está pronto para buscar. "
@@ -599,7 +748,7 @@ def admin_historico_form(rid=None):
         if atual is None:
             abort(404)
     erros = []
-    agora = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    agora = regras.agora().strftime("%Y-%m-%dT%H:%M")
 
     if request.method == "GET":
         valores = dict(atual) if atual else {"data_registro": agora}
@@ -721,6 +870,70 @@ def admin_historico_reativar(rid):
 
 
 # ============================================================================
+# Admin: triagens (revisão pela clínica)
+# ============================================================================
+@app.route("/admin/triagens")
+def admin_triagens():
+    db = get_db()
+    f = {k: request.args.get(k, "").strip() for k in ("urgencia", "status", "animal", "data")}
+    where, params = [], []
+    if f["urgencia"] in TR.RANK:
+        where.append("t.Urgencia_Final=?")
+        params.append(f["urgencia"])
+    if f["status"] in ("Pendente", "Revisada"):
+        where.append("t.Status=?")
+        params.append(f["status"])
+    if f["animal"].isdigit():
+        where.append("t.ID_Animal=?")
+        params.append(int(f["animal"]))
+    if f["data"]:
+        where.append("date(t.Data_Hora)=?")
+        params.append(f["data"])
+    sql = ("SELECT t.*, an.nome AS animal, c.Nome AS tutor FROM Triagem_IA t "
+           "JOIN Animal an ON an.ID_animal = t.ID_Animal JOIN Cliente c ON c.ID_Cliente = t.ID_Cliente")
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    # pendentes primeiro, depois as mais graves, depois as mais recentes
+    sql += (" ORDER BY (t.Status='Pendente') DESC, CASE t.Urgencia_Final WHEN 'emergencia' THEN 3 "
+            "WHEN 'prioritaria' THEN 2 WHEN 'rotina' THEN 1 ELSE 0 END DESC, t.ID_Triagem DESC LIMIT 300")
+    linhas = db.execute(sql, params).fetchall()
+    animais = db.execute("SELECT ID_animal, nome FROM Animal ORDER BY nome").fetchall()
+    return render_template("admin/triagens.html", linhas=linhas, f=f, animais=animais)
+
+
+@app.route("/admin/triagens/<int:rid>")
+def admin_triagem_detalhe(rid):
+    db = get_db()
+    t = db.execute(
+        "SELECT t.*, an.nome AS animal, an.especie, an.raca, an.porte, an.data_nascimento, c.Nome AS tutor, "
+        "c.Telefone AS tutor_tel FROM Triagem_IA t JOIN Animal an ON an.ID_animal = t.ID_Animal "
+        "JOIN Cliente c ON c.ID_Cliente = t.ID_Cliente WHERE t.ID_Triagem=?", (rid,)).fetchone()
+    if t is None:
+        abort(404)
+    resultado = json.loads(t["Resultado"])
+    respostas = json.loads(t["Respostas"] or "{}")
+    return render_template("admin/triagem_detalhe.html", t=t, resultado=resultado, respostas=respostas,
+                           idade=idade_texto(t["data_nascimento"]), aviso=triagem_ia.AVISO)
+
+
+@app.post("/admin/triagens/<int:rid>/revisar")
+def admin_triagem_revisar(rid):
+    db = get_db()
+    if db.execute("SELECT 1 FROM Triagem_IA WHERE ID_Triagem=?", (rid,)).fetchone() is None:
+        abort(404)
+    obs = request.form.get("observacao", "").strip()
+    if len(obs) > 500:
+        flash("A observação deve ter no máximo 500 caracteres.", "erro")
+        return redirect(url_for("admin_triagem_detalhe", rid=rid))
+    db.execute("UPDATE Triagem_IA SET Status='Revisada', Observacao_Clinica=?, Revisada_Por=?, Revisada_Em=? "
+               "WHERE ID_Triagem=?", (obs or None, session["admin_nome"], regras.agora_banco(), rid))
+    registrar_log(db, "Triagem_IA", rid, "revisar", f"observação: {obs[:80]!r}" if obs else "sem observação")
+    db.commit()
+    flash("Triagem marcada como revisada.", "ok")
+    return redirect(url_for("admin_triagem_detalhe", rid=rid))
+
+
+# ============================================================================
 # API do aplicativo do tutor (JSON)
 # ============================================================================
 def erro_json(msg, status=400):
@@ -744,9 +957,15 @@ def json_do_corpo():
 def api_login():
     d = json_do_corpo()
     email = (d.get("email") or "").strip().lower()
-    cliente = get_db().execute(
+    db = get_db()
+    if seguranca.bloqueado(db, "tutor", email):
+        return erro_json(seguranca.MENSAGEM_BLOQUEIO, 429)
+    cliente = db.execute(
         "SELECT * FROM Cliente WHERE lower(Email)=? AND Ativo=1", (email,)).fetchone()
-    if not cliente or not cliente["Senha_hash"] or not check_password_hash(cliente["Senha_hash"], d.get("senha") or ""):
+    sucesso = bool(cliente and cliente["Senha_hash"]
+                   and check_password_hash(cliente["Senha_hash"], str(d.get("senha") or "")))
+    seguranca.registrar(db, "tutor", email, sucesso)
+    if not sucesso:
         return erro_json("E-mail ou senha incorretos.", 401)
     session.clear()
     session["cliente_id"] = cliente["ID_Cliente"]
@@ -844,6 +1063,14 @@ def api_dados():
             {"id": n["ID_Notificacao"], "mensagem": n["Mensagem"], "data": n["Data_Envio"]}
             for n in db.execute(
                 "SELECT * FROM Notificacao WHERE ID_Cliente=? AND Lida=0 ORDER BY ID_Notificacao DESC", (cid,))],
+        "triagens": triagens_do_tutor(db, cid),
+        "triagem_config": {
+            "modo": provedor_da_triagem().nome,  # "gemini" ou "simulado"
+            "limite_diario": limite_diario(),
+            "feitas_hoje": db.execute("SELECT COUNT(*) FROM Triagem_IA WHERE ID_Cliente=? AND date(Data_Hora)=?",
+                                      (cid, regras.agora().date().isoformat())).fetchone()[0],
+            "aviso": triagem_ia.AVISO,
+        },
     })
 
 
@@ -893,6 +1120,232 @@ def api_pet_excluir(pet_id):
         return erro_json(erro + " Cancele os agendamentos antes.")
     db.commit()
     return jsonify({"ok": True})
+
+
+# ============================================================================
+# Triagem veterinária assistida por IA (specs/001-triagem-ia)
+# ============================================================================
+DURACOES = ("hoje", "1a3", "mais3")
+PERGUNTAS_RAPIDAS = ("come", "bebe", "ativo", "vomito_diarreia")
+FOTO_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _inteiro_do_ambiente(nome, padrao):
+    try:
+        valor = int(os.environ.get(nome, padrao))
+        return valor if valor > 0 else padrao
+    except ValueError:
+        return padrao
+
+
+def limite_diario():
+    return _inteiro_do_ambiente("TRIAGEM_LIMITE_DIARIO", 5)
+
+
+def limite_global_diario():
+    return _inteiro_do_ambiente("TRIAGEM_LIMITE_GLOBAL_DIARIO", 60)
+
+
+def provedor_da_triagem():
+    return app.config.get("TRIAGEM_PROVEDOR_OBJ") or triagem_ia.obter_provedor()
+
+
+def idade_em_meses(nascimento):
+    if not nascimento:
+        return None
+    try:
+        n = date.fromisoformat(str(nascimento)[:10])
+    except ValueError:
+        return None
+    h = regras.agora().date()
+    meses = (h.year - n.year) * 12 + h.month - n.month - (1 if h.day < n.day else 0)
+    return max(meses, 0)
+
+
+def idade_texto(nascimento):
+    m = idade_em_meses(nascimento)
+    if m is None:
+        return "não informada"
+    if m < 12:
+        return f"{m} mês" if m == 1 else f"{m} meses"
+    return f"{m // 12} ano" if m // 12 == 1 else f"{m // 12} anos"
+
+
+# Textos fixos (usados quando a IA não responde ou quando uma regra eleva a urgência)
+TEXTOS_FIXOS = {
+    "emergencia": {
+        "resumo": "Os sinais descritos podem indicar uma EMERGÊNCIA. Não espere: leve o animal à clínica "
+                  "veterinária agora ou ligue para a clínica mais próxima.",
+        "cuidados_seguros": [
+            "Mantenha o animal calmo, aquecido e em local seguro",
+            "Transporte com cuidado; se houve trauma, evite movimentar demais o pescoço e a coluna",
+            "Não ofereça comida, remédios nem provoque vômito sem orientação veterinária",
+            "Se suspeitar de intoxicação, leve a embalagem do produto",
+        ],
+        "o_que_observar": ["Anote o horário em que os sinais começaram", "Observe a respiração e a cor das gengivas"],
+    },
+    "prioritaria": {
+        "resumo": "Os sinais descritos pedem avaliação veterinária ainda hoje. Procure a clínica o quanto antes.",
+        "cuidados_seguros": [
+            "Mantenha o animal calmo e com água fresca à disposição",
+            "Não ofereça remédios sem orientação veterinária",
+        ],
+        "o_que_observar": ["Se piorar, vá imediatamente à clínica", "Anote o que o animal comeu e quando os sinais começaram"],
+    },
+    "nao_avaliada": {
+        "resumo": "Não foi possível fazer a análise automática agora. Se os sinais persistirem ou piorarem, "
+                  "procure a clínica. Em caso de emergência, vá imediatamente.",
+        "cuidados_seguros": ["Mantenha o animal calmo e com água fresca à disposição"],
+        "o_que_observar": ["Apetite, disposição, vômito e diarreia", "Procure a clínica se algo piorar"],
+    },
+}
+
+
+def ler_foto(f):
+    """Valida a foto enviada (JPEG/PNG em base64). Devolve (mime, bytes) ou levanta ValueError."""
+    if not isinstance(f, dict):
+        raise ValueError("Foto inválida.")
+    mime = str(f.get("mime", "")).lower()
+    if mime not in ("image/jpeg", "image/png"):
+        raise ValueError("Envie uma foto JPEG ou PNG.")
+    try:
+        dados = base64.b64decode(str(f.get("dados", "")), validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("Foto inválida.")
+    if not dados:
+        raise ValueError("Foto inválida.")
+    if len(dados) > FOTO_MAX_BYTES:
+        raise ValueError("A foto é grande demais (máximo 4 MB).")
+    cabecalho_ok = dados[:3] == b"\xff\xd8\xff" if mime == "image/jpeg" else dados[:8] == b"\x89PNG\r\n\x1a\n"
+    if not cabecalho_ok:
+        raise ValueError("O arquivo enviado não é uma imagem válida.")
+    return mime, dados
+
+
+def montar_resultado(final, regra, saida):
+    """
+    Junta regra local + IA no resultado mostrado ao tutor.
+    - Sem resposta da IA, ou quando a REGRA eleva a urgência acima da IA: textos fixos
+      (assim um "pode esperar" da IA nunca aparece junto de uma emergência).
+    - Quando a IA decide (igual ou acima da regra): conteúdo da IA + motivos da regra.
+    """
+    motivos = regra["motivos"]
+    if saida is None or TR.RANK[final] > TR.RANK[saida["urgencia"]]:
+        base = TEXTOS_FIXOS[final]
+        return {"urgencia": final, "resumo": base["resumo"], "sinais_de_alerta": list(motivos),
+                "cuidados_seguros": list(base["cuidados_seguros"]), "o_que_observar": list(base["o_que_observar"])}
+    sinais = list(motivos) + [s for s in saida["sinais_de_alerta"] if s not in motivos]
+    resumo = saida["resumo"]
+    if final == "emergencia" and "agora" not in resumo.lower():
+        resumo = "Procure a clínica veterinária agora. " + resumo
+    return {"urgencia": final, "resumo": resumo[:600], "sinais_de_alerta": sinais[:8],
+            "cuidados_seguros": saida["cuidados_seguros"], "o_que_observar": saida["o_que_observar"]}
+
+
+def triagem_para_json(t, pet_nome=None):
+    resultado = json.loads(t["Resultado"])
+    return {"id": t["ID_Triagem"], "pet_id": t["ID_Animal"], "pet_nome": pet_nome, "data_hora": t["Data_Hora"],
+            "sintomas": t["Sintomas"], "urgencia": t["Urgencia_Final"], "rotulo": TR.ROTULOS[t["Urgencia_Final"]],
+            "origem": t["Origem"], "simulado": t["Origem"] == "simulado", "status": t["Status"],
+            "resultado": resultado}
+
+
+@app.post("/api/triagem")
+@tutor_logado
+def api_triagem():
+    db = get_db()
+    d = json_do_corpo()
+    cid = session["cliente_id"]
+
+    try:
+        pet_id = int(d.get("pet_id"))
+    except (TypeError, ValueError):
+        return erro_json("Escolha o pet.")
+    pet = pet_do_tutor(db, pet_id)
+    if not pet:
+        return erro_json("Pet não encontrado.", 404)
+
+    sintomas = str(d.get("sintomas") or "").strip()
+    if not 10 <= len(sintomas) <= 1000:
+        return erro_json("Descreva os sintomas com 10 a 1000 caracteres.")
+    duracao = d.get("duracao")
+    if duracao not in DURACOES:
+        return erro_json("Informe há quanto tempo isso acontece.")
+    brutas = d.get("respostas") if isinstance(d.get("respostas"), dict) else {}
+    respostas = {k: brutas.get(k) if brutas.get(k) in ("sim", "nao") else None for k in PERGUNTAS_RAPIDAS}
+    if None in respostas.values():
+        return erro_json("Responda as 4 perguntas rápidas (sim ou não).")
+    foto = None
+    if d.get("foto"):
+        try:
+            foto = ler_foto(d["foto"])
+        except ValueError as e:
+            return erro_json(str(e))
+
+    limite = limite_diario()
+    hoje = regras.agora().date().isoformat()
+    feitas = db.execute("SELECT COUNT(*) FROM Triagem_IA WHERE ID_Cliente=? AND date(Data_Hora)=?", (cid, hoje)).fetchone()[0]
+    if feitas >= limite:
+        return erro_json(f"Você já fez {limite} triagens hoje. Para novas dúvidas, procure a clínica.", 429)
+
+    # 1) regras fixas (sempre) ------------------------------------------------
+    regra = TR.avaliar_regras(sintomas, respostas, idade_em_meses(pet["data_nascimento"]))
+    urg_regra = regra["urgencia"]
+
+    # 2) IA (só se não for emergência por regra) ------------------------------
+    saida, origem = None, "regra"
+    if urg_regra != TR.EMERGENCIA:
+        gastas = db.execute("SELECT COUNT(*) FROM Triagem_IA WHERE Origem='gemini' AND date(Data_Hora)=?", (hoje,)).fetchone()[0]
+        if gastas >= limite_global_diario():
+            app.logger.warning("Triagem: limite global diário de chamadas à IA atingido")
+        else:
+            nome_tutor = db.execute("SELECT Nome FROM Cliente WHERE ID_Cliente=?", (cid,)).fetchone()["Nome"]
+            contexto = {  # só o necessário: nada de nome, CPF, telefone, e-mail ou endereço
+                "especie": pet["especie"], "porte": pet["porte"], "sexo": pet["sexo"],
+                "idade": idade_texto(pet["data_nascimento"]), "duracao": duracao, "respostas": respostas,
+                "tem_foto": foto is not None,
+                "sintomas": triagem_ia.anonimizar(sintomas, [nome_tutor], [pet["nome"]]),
+            }
+            provedor = provedor_da_triagem()
+            try:
+                saida = triagem_ia.executar(provedor, contexto, foto)
+                origem = provedor.nome if provedor.nome in ("gemini", "simulado") else "gemini"
+            except triagem_ia.IndisponivelError as e:
+                app.logger.warning("Triagem sem IA: %s", e)
+
+    # 3) urgência final = a mais grave ----------------------------------------
+    urg_ia = saida["urgencia"] if saida else None
+    final = TR.mais_grave(urg_regra, urg_ia) or TR.NAO_AVALIADA
+    resultado = montar_resultado(final, regra, saida)
+
+    try:
+        cur = db.execute(
+            "INSERT INTO Triagem_IA (ID_Animal, ID_Cliente, Data_Hora, Sintomas, Duracao, Respostas, Tem_Foto, "
+            "Urgencia_Regra, Urgencia_IA, Urgencia_Final, Resultado, Origem) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (pet_id, cid, regras.agora_banco(), sintomas, duracao, json.dumps(respostas), 1 if foto else 0,
+             urg_regra, urg_ia, final, json.dumps(resultado, ensure_ascii=False), origem))
+        registrar_log(db, "Triagem_IA", cur.lastrowid, "incluir", f"urgência={final}, origem={origem}")
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return erro_json("Não foi possível registrar a triagem. Tente novamente.")
+
+    return jsonify({"ok": True, "id": cur.lastrowid, "urgencia": final, "rotulo": TR.ROTULOS[final], **resultado,
+                    "origem": origem, "simulado": origem == "simulado", "ia_respondeu": saida is not None,
+                    "aviso": triagem_ia.AVISO, "restantes_hoje": max(0, limite - feitas - 1)})
+
+
+@app.get("/api/triagens")
+@tutor_logado
+def api_triagens():
+    return jsonify({"triagens": triagens_do_tutor(get_db(), session["cliente_id"])})
+
+
+def triagens_do_tutor(db, cid, limite=20):
+    linhas = db.execute(
+        "SELECT t.*, an.nome AS pet_nome FROM Triagem_IA t JOIN Animal an ON an.ID_animal = t.ID_Animal "
+        "WHERE t.ID_Cliente=? ORDER BY t.ID_Triagem DESC LIMIT ?", (cid, limite)).fetchall()
+    return [triagem_para_json(t, t["pet_nome"]) for t in linhas]
 
 
 @app.post("/api/agendamentos")
@@ -948,4 +1401,6 @@ def api_notificacao_lida(nid):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # load_dotenv=False: o Flask (se o python-dotenv estiver instalado) leria o .env por conta própria,
+    # ignorando o UNATOPPET_SEM_ENV. Quem lê o .env aqui é o config.py.
+    app.run(debug=True, load_dotenv=False)

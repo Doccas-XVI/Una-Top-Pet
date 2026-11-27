@@ -3,7 +3,12 @@ regras.py - Validações (RF12) e regras de negócio dos agendamentos (RF05, RF0
 Nenhuma função aqui conhece Flask: recebem a conexão e devolvem dados/erros.
 """
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # Python < 3.9
+    ZoneInfo = None
 
 # --- Funcionamento da clínica (RF06) ----------------------------------------
 # 0 = segunda ... 6 = domingo. Valor = (abre, fecha) em horas. Ausente = fechado.
@@ -15,6 +20,28 @@ HORARIO_FUNCIONAMENTO = {
 DURACAO_PADRAO_MIN = 30  # usada se o serviço não tiver duração cadastrada
 
 FORMATO_DATAHORA = "%Y-%m-%d %H:%M:%S"
+
+
+# --- Relógio do sistema (horário de Brasília) --------------------------------
+# O servidor (ex.: PythonAnywhere) pode estar em UTC. Por isso o sistema NUNCA usa
+# datetime.now() direto: toda data/hora gerada passa por agora().
+def _fuso_brasilia():
+    try:
+        return ZoneInfo("America/Sao_Paulo")
+    except Exception:  # sem base de fusos (comum no Windows sem o pacote tzdata)
+        return timezone(timedelta(hours=-3))  # o Brasil não tem horário de verão desde 2019
+
+
+FUSO = _fuso_brasilia()
+
+
+def agora():
+    """Data e hora atuais em Brasília, sem informação de fuso (como o banco guarda)."""
+    return datetime.now(FUSO).replace(tzinfo=None)
+
+
+def agora_banco():
+    return agora().strftime(FORMATO_DATAHORA)
 
 
 # --- Normalização / validação de campos --------------------------------------
@@ -96,7 +123,7 @@ def validar_agendamento(db, cliente_id, animal_id, prof_id, servico_id, dt, igno
     if not habilitado:
         erros.append(f"{prof['Nome']} não está habilitado(a) a realizar o serviço “{serv['Nome_Servico']}”.")
 
-    if dt < datetime.now():
+    if dt < agora():
         erros.append("Não é possível agendar em data/horário que já passou.")
 
     duracao = serv["duracao_min"] or DURACAO_PADRAO_MIN
@@ -169,7 +196,7 @@ def validar_campos(cfg, form):
         elif tipo == "date":
             try:
                 val = date.fromisoformat(bruto)
-                if val > date.today():
+                if val > agora().date():
                     erros.append(f"{rotulo} não pode estar no futuro.")
                 val = val.isoformat()
             except ValueError:

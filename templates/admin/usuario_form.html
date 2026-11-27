@@ -1,0 +1,39 @@
+{% extends "admin/base.html" %}
+{% block titulo %}{{ 'Editar usuário' if edicao else 'Novo usuário' }}{% endblock %}
+{% block conteudo %}
+<div class="max-w-lg">
+  <a href="{{ url_for('admin_usuarios') }}" class="text-xs text-slate-500 underline">← voltar para usuários</a>
+  <h1 class="text-2xl font-bold mt-1 mb-5">{{ 'Editar usuário' if edicao else 'Novo usuário' }}</h1>
+  {% if erros %}
+  <div class="mb-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm">
+    <p class="font-semibold mb-1">Corrija antes de salvar:</p>
+    <ul class="list-disc ml-5">{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1" for="Nome">Nome <span class="text-red-600">*</span></label>
+      <input id="Nome" name="Nome" maxlength="100" value="{{ valores.get('Nome') or '' }}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1" for="Login">Login {% if not edicao %}<span class="text-red-600">*</span>{% endif %}</label>
+      <input id="Login" name="Login" maxlength="30" value="{{ valores.get('Login') or '' }}" {{ 'readonly' if edicao }} placeholder="ex.: maria.silva"
+             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm {{ 'bg-slate-100' if edicao }}" />
+      {% if edicao %}<p class="text-[11px] text-slate-500 mt-1">O login não pode ser alterado.</p>{% endif %}
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1" for="senha">{{ 'Nova senha (deixe em branco para manter)' if edicao else 'Senha (mínimo 8 caracteres)' }}</label>
+      <input id="senha" name="senha" type="password" autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1" for="confirmacao">Repita a senha</label>
+      <input id="confirmacao" name="confirmacao" type="password" autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+    </div>
+    <div class="flex gap-3 pt-2">
+      <button class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primaryLight text-white font-semibold text-sm">Salvar</button>
+      <a href="{{ url_for('admin_usuarios') }}" class="px-6 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-sm">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

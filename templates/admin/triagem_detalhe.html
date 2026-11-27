@@ -1,0 +1,57 @@
+{% extends "admin/base.html" %}
+{% from "admin/_macros.html" import badge_urgencia %}
+{% block titulo %}Triagem #{{ t.ID_Triagem }}{% endblock %}
+{% block conteudo %}
+<div class="max-w-3xl">
+  <a href="{{ url_for('admin_triagens') }}" class="text-xs text-slate-500 underline">← voltar para triagens</a>
+  <div class="flex items-center gap-3 mt-1 mb-4 flex-wrap">
+    <h1 class="text-2xl font-bold">Triagem #{{ t.ID_Triagem }}</h1>
+    {{ badge_urgencia(t.Urgencia_Final) }}
+    <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600">{{ t.Status }}</span>
+    {% if t.Origem == 'simulado' %}<span class="text-xs px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-semibold">SIMULAÇÃO (sem IA real)</span>{% endif %}
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+    <p><span class="text-slate-500">Animal:</span> <strong>{{ t.animal }}</strong> · {{ t.especie }}, {{ t.raca }}{% if t.porte %} · {{ t.porte }}{% endif %} · {{ idade }}</p>
+    <p><span class="text-slate-500">Tutor:</span> <strong>{{ t.tutor }}</strong> · {{ t.tutor_tel or '—' }}</p>
+    <p><span class="text-slate-500">Enviada em:</span> {{ t.Data_Hora|datahora_br }}</p>
+    <p><span class="text-slate-500">Há quanto tempo:</span> {{ {'hoje': 'desde hoje', '1a3': 'de 1 a 3 dias', 'mais3': 'mais de 3 dias'}.get(t.Duracao, '—') }} · <span class="text-slate-500">Foto:</span> {{ 'enviada (não guardada)' if t.Tem_Foto else 'não' }}</p>
+    {% set primeiro = t.tutor.split()[0] %}
+    {% set wa = link_whatsapp(t.tutor_tel, 'Olá, ' ~ primeiro ~ '! Aqui é da UnaTopPet. Vimos a triagem de ' ~ t.animal ~ ' feita no aplicativo e queremos ajudar. Como ele(a) está agora?') %}
+    {% if wa %}<p class="md:col-span-2"><a href="{{ wa }}" target="_blank" rel="noopener" class="inline-block px-3 py-1.5 rounded-lg bg-green-100 text-green-800 text-xs font-semibold">Falar com o tutor no WhatsApp</a></p>{% endif %}
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-4 text-sm space-y-3">
+    <h2 class="font-bold">O que o tutor informou</h2>
+    <p class="whitespace-pre-line">{{ t.Sintomas }}</p>
+    <ul class="text-xs text-slate-600 flex flex-wrap gap-x-5 gap-y-1">
+      {% for chave, rotulo in [('come', 'Come normalmente'), ('bebe', 'Bebe água normalmente'), ('ativo', 'Está ativo'), ('vomito_diarreia', 'Vômito ou diarreia')] %}
+        <li>{{ rotulo }}: <strong>{{ {'sim': 'sim', 'nao': 'não'}.get(respostas.get(chave), '—') }}</strong></li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-4 text-sm space-y-3">
+    <h2 class="font-bold">Resultado mostrado ao tutor</h2>
+    <p class="text-xs text-slate-500">Regra fixa: {{ urgencia_rotulos.get(t.Urgencia_Regra, 'nenhum sinal') if t.Urgencia_Regra else 'nenhum sinal' }} · IA: {{ urgencia_rotulos.get(t.Urgencia_IA) if t.Urgencia_IA else 'não respondeu' }} · Final: <strong>{{ urgencia_rotulos.get(t.Urgencia_Final) }}</strong></p>
+    <p>{{ resultado.resumo }}</p>
+    {% for titulo, chave in [('Sinais de alerta', 'sinais_de_alerta'), ('Cuidados seguros', 'cuidados_seguros'), ('O que observar', 'o_que_observar')] %}
+      {% if resultado.get(chave) %}
+        <div><p class="text-xs font-semibold text-slate-600">{{ titulo }}</p>
+        <ul class="list-disc ml-5 text-slate-700">{% for i in resultado[chave] %}<li>{{ i }}</li>{% endfor %}</ul></div>
+      {% endif %}
+    {% endfor %}
+    <p class="text-[11px] text-orange-800 bg-orange-50 border border-orange-100 rounded-xl p-3">⚠️ {{ aviso }}</p>
+  </div>
+
+  <form method="post" action="{{ url_for('admin_triagem_revisar', rid=t.ID_Triagem) }}" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
+    <h2 class="font-bold">Revisão da clínica</h2>
+    {% if t.Status == 'Revisada' %}
+      <p class="text-xs text-slate-500">Revisada por <strong>{{ t.Revisada_Por }}</strong> em {{ t.Revisada_Em|datahora_br }}. Você pode atualizar a observação.</p>
+    {% endif %}
+    <textarea name="observacao" rows="3" maxlength="500" placeholder="Observação do profissional (opcional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">{{ t.Observacao_Clinica or '' }}</textarea>
+    <button class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primaryLight text-white font-semibold text-sm">{{ 'Atualizar revisão' if t.Status == 'Revisada' else 'Marcar como revisada' }}</button>
+  </form>
+</div>
+{% endblock %}
