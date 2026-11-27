@@ -91,6 +91,14 @@ Para usar localmente: copie `.env.example` para `.env` e preencha. O `.env` est�
 
 Publicação e checklist: [`docs/publicacao-pythonanywhere.md`](docs/publicacao-pythonanywhere.md).
 
+## Identidade visual
+
+Logo e cores vêm da arte "Una Top Pet" (ardósia `#394951` + verde-limão `#B6CA45`), com patinhas transparentes de fundo.
+- `static/img/`: logo principal (cachorro, gato e nome), ícone e favicon usados nas telas; `patas.svg` e `patas-canto.svg` são as texturas de fundo.
+- `static/css/marca.css`: estilos da marca (fundo de patinhas, nome em texto, frase da logo).
+- `docs/logo/`: versões em alta resolução (`logo-completa.png` com a frase, `logo-com-banco.png` com o ícone do banco de dados) para o GitBook e apresentações.
+- Para trocar a logo, substitua `static/img/logo-principal.png` mantendo o nome do arquivo.
+
 ## Segurança e administração (fase 1)
 
 - **Horário de Brasília:** todas as datas geradas pelo sistema (log, notificações, regra de "não agendar no passado") usam `America/Sao_Paulo`, mesmo que o servidor esteja em UTC. O relógio único está em `regras.agora()`.
@@ -102,9 +110,11 @@ Publicação e checklist: [`docs/publicacao-pythonanywhere.md`](docs/publicacao-
 | Arquivo | Para quê |
 |---------|----------|
 | `tools/gerar_der_mermaid.py` | Gera o DER (`docs/DER-v<versão>.md`) a partir do banco real: `python tools/gerar_der_mermaid.py --salvar` |
+| `tools/gerar_der_imagem.py` | Gera o DER em imagem (`docs/DER-v4.png` e `.svg`), destacando o que é novo. Precisa do Graphviz instalado |
 | `tools/testar_gemini.py` | Testa a chave do `.env` com o Gemini: `python tools/testar_gemini.py` (ou `--modelos` para listar os modelos da sua chave). Mostra o motivo se falhar |
 | `tools/carregar_dados_demo.py` | Carrega dados fictícios para a demonstração (opcional, repetível). Tutores `@example.com`, senha `123456`. **Altera o `.db`: não faça commit dele depois.** |
-| `docs/DER-v4.md` | DER atualizado, incluindo `Triagem_IA` (Mermaid; exporte como imagem em mermaid.live) |
+| `docs/DER-v4.png` / `.svg` / `.md` | DER atualizado, incluindo `Triagem_IA`: imagem com o que mudou destacado e versão em Mermaid |
+| `docs/mudancas-e-gitbook.md` | Resumo das mudanças do projeto e o que ajustar no GitBook, com textos prontos |
 | `docs/uso-de-ia.md` | Declaração de uso de IA. **Tem campos [PREENCHER] para o grupo completar** |
 | `docs/publicacao-pythonanywhere.md` | Como atualizar o site, ligar a IA e checklist do dia anterior à apresentação |
 | `specs/`, `.specify/` | Especificações (estilo Spec Kit) das próximas etapas |
