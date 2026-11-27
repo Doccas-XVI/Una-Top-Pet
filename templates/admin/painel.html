@@ -49,7 +49,7 @@
 <section>
   <div class="flex items-center justify-between mb-2">
     <h2 class="font-bold">Próximos agendamentos</h2>
-    <a href="{{ url_for('admin_agendamento_form') }}" class="px-3.5 py-2 rounded-xl bg-accent hover:bg-orange-600 text-white text-xs font-semibold">+ Novo agendamento</a>
+    <a href="{{ url_for('admin_agendamento_form') }}" class="px-3.5 py-2 rounded-xl bg-accent hover:bg-accent-500 text-primary-900 text-xs font-semibold">+ Novo agendamento</a>
   </div>
   {% set linhas = proximos %}
   {% if linhas %}{% include "admin/_tabela_agendamentos.html" with context %}

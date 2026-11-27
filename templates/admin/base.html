@@ -4,16 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block titulo %}Administração{% endblock %} • UnaTopPet</title>
+  <link rel="icon" type="image/png" href="/static/brand/favicon.png" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = { theme: { extend: {
-      fontFamily: { sans: ['Inter', 'sans-serif'] },
-      colors: { primary: '#0F766E', primaryLight: '#0D9488', accent: '#F97316', bgLight: '#F8F9FA' }
-    } } };
-  </script>
+  <script src="/static/brand/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/brand/brand.css" />
 </head>
-<body class="bg-bgLight font-sans text-slate-800 min-h-screen md:flex">
+<body class="paw-bg min-h-screen md:flex font-sans text-primary-900">
 
   {# ---------- Menu lateral ---------- #}
   {% set menu = [
@@ -30,23 +28,25 @@
     ('admin_usuarios', {}, '🔑', 'Usuários'),
     ('admin_conta', {}, '👤', 'Minha conta'),
   ] %}
-  <aside class="bg-primary text-white md:w-60 md:min-h-screen shrink-0 md:flex md:flex-col">
+  <aside class="bg-primary-900 text-white md:w-60 md:min-h-screen shrink-0 md:flex md:flex-col">
     <div class="px-5 py-4 flex items-center gap-3 border-b border-white/20">
-      <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg">🐶</div>
-      <div><p class="font-bold leading-tight">UnaTopPet</p><p class="text-[11px] text-teal-100">Área administrativa</p></div>
+      <div class="w-10 h-10 rounded-xl bg-white flex items-center justify-center p-1.5 shrink-0">
+        <img src="/static/brand/logo-mark.png" alt="" class="w-full h-full object-contain" />
+      </div>
+      <div><p class="font-bold leading-tight">UNA Top Pet</p><p class="text-[11px] text-white/70">Área administrativa</p></div>
     </div>
     <nav class="flex md:flex-col overflow-x-auto md:overflow-visible p-2 gap-1 text-sm">
       {% for endpoint, args, icone, rotulo in menu %}
         {% set ativo = request.endpoint == endpoint and (not args or args.ent == request.view_args.get('ent')) %}
         <a href="{{ url_for(endpoint, **args) }}"
-           class="whitespace-nowrap px-3 py-2 rounded-lg font-medium {{ 'bg-white text-primary' if ativo else 'text-teal-50 hover:bg-white/10' }}">
+           class="whitespace-nowrap px-3 py-2 rounded-lg font-medium {{ 'bg-accent text-primary-900' if ativo else 'text-white/80 hover:bg-white/10' }}">
           {{ icone }} {{ rotulo }}
         </a>
       {% endfor %}
     </nav>
     <div class="mt-auto p-3 border-t border-white/20 text-xs space-y-2">
       <a href="{{ url_for('admin_backup') }}" class="block px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-center font-semibold">💾 Baixar backup do banco</a>
-      <p class="text-teal-100 px-1">Logado como <strong>{{ session.admin_nome }}</strong></p>
+      <p class="text-white/70 px-1">Logado como <strong class="text-white">{{ session.admin_nome }}</strong></p>
       <form method="post" action="{{ url_for('admin_logout') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
         <button class="w-full px-3 py-2 rounded-lg bg-black/20 hover:bg-black/30 font-semibold">Sair</button>
@@ -58,7 +58,7 @@
     {% with mensagens = get_flashed_messages(with_categories=true) %}
       {% for categoria, texto in mensagens %}
         <div class="mb-4 px-4 py-3 rounded-xl text-sm font-medium border
-                    {{ 'bg-teal-50 border-teal-200 text-teal-900' if categoria == 'ok' else 'bg-red-50 border-red-200 text-red-800' }}">
+                    {{ 'bg-accent-50 border-accent-200 text-primary-900' if categoria == 'ok' else 'bg-red-50 border-red-200 text-red-800' }}">
           {{ texto }}
         </div>
       {% endfor %}

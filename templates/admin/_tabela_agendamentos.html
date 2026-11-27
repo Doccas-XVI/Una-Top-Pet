@@ -20,7 +20,7 @@
       <td class="px-4 py-3">{{ a.profissional }}</td>
       <td class="px-4 py-3">
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold
-          {{ 'bg-orange-50 text-accent' if a.status == 'Agendado' else ('bg-teal-50 text-primary' if a.status == 'Realizado' else 'bg-slate-100 text-slate-500') }}">{{ a.status }}</span>
+          {{ 'bg-accent-50 text-accent-800' if a.status == 'Agendado' else ('bg-primary-50 text-primary-800' if a.status == 'Realizado' else 'bg-slate-100 text-slate-500') }}">{{ a.status }}</span>
         {% if a.ultima_notif %}<br><span class="text-[10px] text-slate-400">🔔 avisado {{ a.ultima_notif|datahora_br }}</span>{% endif %}
       </td>
       <td class="px-4 py-3 text-right">
@@ -33,7 +33,7 @@
           <a href="{{ url_for('admin_historico_form', agendamento=a.ID_Agendamento) }}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold" title="Registrar atendimento no histórico (conclui o agendamento)">📋 Atendimento</a>
           <form method="post" action="{{ url_for('admin_agendamento_notificar', rid=a.ID_Agendamento) }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
-            <button class="px-2.5 py-1 rounded-lg bg-accent hover:bg-orange-600 text-white text-xs font-semibold" title="Avisar o tutor no aplicativo que o animal está pronto para buscar">🔔 Pronto p/ buscar</button>
+            <button class="px-2.5 py-1 rounded-lg bg-accent hover:bg-accent-500 text-primary-900 text-xs font-semibold" title="Avisar o tutor no aplicativo que o animal está pronto para buscar">🔔 Pronto p/ buscar</button>
           </form>
           {% set wa = link_whatsapp(a.cliente_tel, mensagem_pronto(a.animal, a.cliente)) %}
           {% if wa %}<a href="{{ wa }}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-green-100 text-green-800 text-xs font-semibold" title="Abrir WhatsApp com a mensagem pronta">WhatsApp</a>{% endif %}

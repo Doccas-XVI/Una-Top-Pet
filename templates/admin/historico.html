@@ -6,7 +6,7 @@
     <h1 class="text-2xl font-bold">Histórico de saúde</h1>
     {% if animal %}<p class="text-sm text-slate-600 mt-1">🐾 <strong>{{ animal.nome }}</strong> · {{ animal.especie }}, {{ animal.raca }} · tutor: {{ animal.tutor }}</p>{% endif %}
   </div>
-  <a href="{{ url_for('admin_historico_form', animal=animal_id if animal_id else none) }}" class="px-4 py-2 rounded-xl bg-accent hover:bg-orange-600 text-white text-sm font-semibold">+ Novo registro</a>
+  <a href="{{ url_for('admin_historico_form', animal=animal_id if animal_id else none) }}" class="px-4 py-2 rounded-xl bg-accent hover:bg-accent-500 text-primary-900 text-sm font-semibold">+ Novo registro</a>
 </div>
 
 <form method="get" class="flex flex-wrap gap-3 items-center mb-4 text-sm">
@@ -26,7 +26,7 @@
   <article class="bg-white rounded-2xl border border-slate-200 p-4 {{ 'opacity-50' if not h.Ativo }}">
     <div class="flex items-start justify-between gap-3 flex-wrap">
       <div class="flex items-center gap-2 flex-wrap">
-        <span class="px-2.5 py-0.5 rounded-md bg-teal-50 text-primary text-xs font-bold">{{ h.tipo_registro or 'Registro' }}</span>
+        <span class="px-2.5 py-0.5 rounded-md bg-accent-50 text-primary-800 text-xs font-bold">{{ h.tipo_registro or 'Registro' }}</span>
         <a href="{{ url_for('admin_historico', animal=h.ID_animal) }}" class="font-semibold hover:underline">🐾 {{ h.animal }}</a>
         <span class="text-xs text-slate-500">tutor: {{ h.tutor }}</span>
         {% if not h.Ativo %}<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">excluído</span>{% endif %}
@@ -52,7 +52,7 @@
       {% else %}
         <form method="post" action="{{ url_for('admin_historico_reativar', rid=h.ID_historico) }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
-          <button class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-primary text-xs font-semibold">Reativar</button>
+          <button class="px-2.5 py-1 rounded-lg bg-accent-50 hover:bg-accent-100 text-primary-800 text-xs font-semibold">Reativar</button>
         </form>
       {% endif %}
     </div>

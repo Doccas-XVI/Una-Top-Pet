@@ -51,7 +51,7 @@
       <p class="text-xs text-slate-500">Revisada por <strong>{{ t.Revisada_Por }}</strong> em {{ t.Revisada_Em|datahora_br }}. Você pode atualizar a observação.</p>
     {% endif %}
     <textarea name="observacao" rows="3" maxlength="500" placeholder="Observação do profissional (opcional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">{{ t.Observacao_Clinica or '' }}</textarea>
-    <button class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primaryLight text-white font-semibold text-sm">{{ 'Atualizar revisão' if t.Status == 'Revisada' else 'Marcar como revisada' }}</button>
+    <button class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-light text-white font-semibold text-sm">{{ 'Atualizar revisão' if t.Status == 'Revisada' else 'Marcar como revisada' }}</button>
   </form>
 </div>
 {% endblock %}

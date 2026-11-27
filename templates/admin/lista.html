@@ -4,7 +4,7 @@
 {% block conteudo %}
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">{{ cfg.titulo }}</h1>
-  <a href="{{ url_for('admin_form', ent=ent) }}" class="px-4 py-2 rounded-xl bg-accent hover:bg-orange-600 text-white text-sm font-semibold">+ Novo {{ cfg.singular }}</a>
+  <a href="{{ url_for('admin_form', ent=ent) }}" class="px-4 py-2 rounded-xl bg-accent hover:bg-accent-500 text-primary-900 text-sm font-semibold">+ Novo {{ cfg.singular }}</a>
 </div>
 
 <form method="get" class="flex flex-wrap gap-3 items-center mb-4 text-sm">
@@ -44,7 +44,7 @@
           {% else %}
             <form method="post" action="{{ url_for('admin_reativar', ent=ent, rid=rid) }}">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}" />
-              <button class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-primary text-xs font-semibold">Reativar</button>
+              <button class="px-2.5 py-1 rounded-lg bg-accent-50 hover:bg-accent-100 text-primary-800 text-xs font-semibold">Reativar</button>
             </form>
           {% endif %}
         </div>
