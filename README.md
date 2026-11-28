@@ -2,6 +2,20 @@
 
 Sistema em **Python + Flask + SQLite**. O protótipo mobile (`pets_una_prot_tipo_mobile.html`) agora lê e grava no banco `Database/clinica_veterinaria.db`, e existe uma área administrativa para os funcionários do pet shop.
 
+<img width="1157" height="673" alt="image" src="https://github.com/user-attachments/assets/ca548606-df39-41db-8c33-983d1730cc89" />
+<img width="1307" height="603" alt="Captura de tela 2026-11-28 203127" src="https://github.com/user-attachments/assets/ccf01581-5505-4199-ba6f-7af38d1fb239" />
+<img width="1324" height="608" alt="Captura de tela 2026-11-28 203143" src="https://github.com/user-attachments/assets/3fa7d138-8732-43d3-bb26-492f6c3500a2" />
+<img width="1322" height="603" alt="Captura de tela 2026-11-28 203157" src="https://github.com/user-attachments/assets/ed0305e2-88f9-4469-a3da-2822e09de587" />
+<img width="1046" height="707" alt="Captura de tela 2026-11-28 203354" src="https://github.com/user-attachments/assets/c1eea6e2-7e4b-45bd-b1b8-8762a99ad725" />
+<img width="1350" height="765" alt="Captura de tela 2026-11-28 203827" src="https://github.com/user-attachments/assets/7e16b44f-dce5-454e-8edf-d5bc1c21455b" />
+<img width="1303" height="603" alt="Captura de tela 2026-11-28 204105" src="https://github.com/user-attachments/assets/f22cefad-2af8-4e68-8981-2fb1217b4343" />
+<img width="1366" height="768" alt="Captura de tela 2026-11-28 204231" src="https://github.com/user-attachments/assets/9eb7cac6-2de3-40a1-a8f9-fc0987e2fcea" />
+<img width="1366" height="768" alt="Captura de tela 2026-11-28 204309" src="https://github.com/user-attachments/assets/5879319d-825e-4f68-993b-dd0c430d0897" />
+
+
+
+
+
 ## Como rodar
 
 ```bash
