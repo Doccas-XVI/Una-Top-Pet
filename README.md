@@ -2,6 +2,8 @@
 
 Sistema em **Python + Flask + SQLite**. O protótipo mobile (`pets_una_prot_tipo_mobile.html`) agora lê e grava no banco `Database/clinica_veterinaria.db`, e existe uma área administrativa para os funcionários do pet shop.
 
+Vídeo de apresentação https://www.youtube.com/watch?v=3bpKtGxRksw
+
 <img width="1157" height="673" alt="image" src="https://github.com/user-attachments/assets/ca548606-df39-41db-8c33-983d1730cc89" />
 <img width="1307" height="603" alt="Captura de tela 2026-11-28 203127" src="https://github.com/user-attachments/assets/ccf01581-5505-4199-ba6f-7af38d1fb239" />
 <img width="1324" height="608" alt="Captura de tela 2026-11-28 203143" src="https://github.com/user-attachments/assets/3fa7d138-8732-43d3-bb26-492f6c3500a2" />
